@@ -90,6 +90,12 @@ class kamailio:
 
     # --- INVITE: US3, US5, US6, US7, US8, US9 ---
     def route_invite(self, msg):
+        # US6 (serviço seguro): quem inicia a chamada tem de estar registado
+        if not caller_registered():
+            KSR.info("US6: INVITE de %s sem registo -> 403\n" % pv("$fu"))
+            reply(403, "Forbidden")
+            return 1
+
         # US5/US7: pedidos para common@ e team@ (a implementar, com forward_to_conference)
         # US5: Sala de conferencias comum (Goncalo)
         if pv("$rU") == "common" and is_acme(pv("$rd")):
@@ -105,6 +111,12 @@ class kamailio:
 
     # --- MESSAGE: US4 (PIN) e US10 (# / * do leader) ---
     def route_message(self, msg):
+        # US6 (serviço seguro): quem envia a mensagem tem de estar registado
+        if not caller_registered():
+            KSR.info("US6: MESSAGE de %s sem registo -> 403\n" % pv("$fu"))
+            reply(403, "Forbidden")
+            return 1
+
         # US4: validar@ (a implementar)
         if(pv("$rU") == "validar" and is_acme(pv("$rd"))):
             if (pv("$rb").strip() != "0000" or not is_acme(pv("$fd"))):
@@ -138,6 +150,14 @@ def pv(name):
     """Lê uma pseudo-variável do Kamailio (ex.: pv("$fd")); devolve "" se não existir."""
     value = KSR.pv.get(name)
     return value if value is not None else ""
+
+
+def caller_registered():
+    """US6: True se quem inicia o pedido (From) estiver registado.
+    Pedidos gerados pelo próprio Kamailio (ex.: MESSAGE ao leader, US9) são aceites."""
+    if pv("$si") == pv("$Ri"):
+        return True
+    return KSR.registrar.registered_uri("location", pv("$fu")) > 0
 
 
 def is_acme(domain):
