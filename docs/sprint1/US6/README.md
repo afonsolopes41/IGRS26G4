@@ -19,7 +19,7 @@
 
 ## Diagrama de estados
 
-![Diagrama de estados do bloqueio de externos e do registo exigido](US6_estados.png)
+![Diagrama de estados do bloqueio de externos e do registo exigido](US6_estado.png)
 
 ## Diagramas de sequência de mensagens
 
