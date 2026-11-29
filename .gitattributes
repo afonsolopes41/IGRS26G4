@@ -1,0 +1,8 @@
+# Ficheiros usados dentro dos contentores Linux: manter sempre fim de linha LF
+*.sh      text eol=lf
+*.cfg     text eol=lf
+*.sys     text eol=lf
+*.py      text eol=lf
+*.yaml    text eol=lf
+*.conf    text eol=lf
+.asoundrc text eol=lf
