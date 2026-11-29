@@ -91,6 +91,11 @@ class kamailio:
     # --- INVITE: US3, US5, US6, US7, US8, US9 ---
     def route_invite(self, msg):
         # US5/US7: pedidos para common@ e team@ (a implementar, com forward_to_conference)
+        # US5: Sala de conferencias comum (Goncalo)
+        if pv("$rU") == "common" and is_acme(pv("$rd")):
+            forward_to_conference("common")
+            return 1
+        
         if KSR.registrar.lookup("location") < 0: # Cenário do Utilizador Não Registado
             reply(404, "Not Found")
             return 1
