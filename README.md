@@ -40,8 +40,9 @@ Trabalho prático da UC Inteligência e Gestão de Redes e Serviços (ISCTE): es
 | Função em `src/kamailio/app.py` | User stories |
 | --- | --- |
 | `route_register` | US1, US2 |
-| `route_invite` | US3, US5, US6, US7, US8, US9 |
-| `route_message` | US4, US10 |
+| `route_invite` | US3, US5, US6 (registo obrigatório), US7, US8, US9 |
+| `route_message` | US4, US6 (registo obrigatório), US10 |
 | `ksr_failure_route_INVITE` | US11 |
+| `ksr_request_route (início)` | US6 – bloqueio de outros domínios |
 
 Estado partilhado (salas, pedidos, KPIs) vai para `htable` (ver `kamailio.cfg`), nunca para variáveis Python globais. KPIs persistentes vão para o Redis (`aux_classes.RedisDB`).)

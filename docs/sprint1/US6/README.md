@@ -115,3 +115,16 @@ CSeq: 554 ACK
 User-Agent: Twinkle/1.11.0-devel
 Content-Length: 0
 ```
+
+## Melhoria: registo obrigatório para usar o serviço
+
+**Requisito (§2):** "O serviço ser seguro é um objetivo obrigatório para o operador e para o assinante." O bloqueio por domínio (From) pode ser contornado escrevendo outro From; passa a exigir-se que quem inicia um INVITE ou MESSAGE esteja registado.
+
+**Implementação:** função `caller_registered()` em `src/kamailio/app.py` (`registered_uri("location", $fu)`), chamada no início de `route_invite` e `route_message`. Pedidos gerados pelo próprio Kamailio (`$si == $Ri`, ex. MESSAGE ao leader na US9) são aceites. REGISTER e pedidos dentro de diálogo (BYE, ACK) não são afetados.
+
+| # | Teste | Esperado | Obtido | Captura |
+| --- | --- | --- | --- | --- |
+| 1 | Maria não registada liga ao João | 403 Forbidden | ✅ 403 (CSeq 461) | `tests/US6/us6_invite_nao_registado_403.pcapng` |
+| 2 | Maria registada liga ao João | Chamada estabelecida e terminada | ✅ 180, 200, ACK, BYE via Kamailio | `tests/US6/us6_invite_registado_ok.pcapng` |
+| 3 | Maria não registada envia PIN 0000 | 403 Forbidden | ✅ 403 (CSeq 805) | `tests/US6/us6_pin_nao_registado_403.pcapng` |
+| 4 | Maria registada liga para common | Entra na sala comum (SEMS) | ✅ 200 OK do SEMS | `tests/US6/us6_sala_comum_registado_ok.pcapng` |
