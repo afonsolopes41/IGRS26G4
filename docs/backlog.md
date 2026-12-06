@@ -24,10 +24,29 @@ Story points em escala de Fibonacci (1, 2, 3, 5, 8). Derivado dos requisitos do 
 | US7 | E3 | Team leader | abrir e fechar a sala de equipa | controlar quando a equipa reúne | 3 | 2 | Rafael Reis |
 | US8 | E3 | Colaborador | ser informado de que a sala de equipa está fechada | tentar mais tarde | 2 | 2 | Rafael Reis |
 | US9 | E3 | Team leader | ser notificado (MESSAGE) de pedidos de acesso à sala de equipa | decidir quem entra | 8 | 2 | Afonso Lopes |
-| US10 | E3 | Team leader | aceitar (#) ou rejeitar (*) os pedidos de acesso | gerir a equipa de forma eficiente | 5 | 2 | Afonso Lopes |
-| US11 | E4 | Operador | contar KPIs (conferências efetuadas, falhadas, …) | monitorizar o desempenho do serviço | 3 | 3 | Gonçalo Batista |
+| US10 | E3 | Team leader | aceitar (#) ou rejeitar (*) os pedidos de acesso, com as teclas do telefone (DTMF por SIP INFO) | gerir a equipa de forma eficiente | 5 | 2 | Afonso Lopes |
+| US11 | E4 | Operador | contar KPIs (conferências efetuadas, falhadas, …) | monitorizar o desempenho do serviço | 3 | 2 | Gonçalo Batista |
 | US12 | E4 | Operador | ter a especificação YANG dos KPIs | documentar as métricas de forma standard | 3 | 2 | Rafael Silva |
 | US13 | E4 | Operador | consultar os KPIs por gNMI | aceder às métricas por uma interface standard | 8 | 3 | Rafael Silva |
 | US14 | E4 | Operador | guardar os KPIs de forma persistente e não persistente | não perder métricas e consultá-las rapidamente | 3 | 3 | Gonçalo Batista |
+| US15 | E3 | Team leader | indicar quem fica responsável pela sala antes de sair; se não indicar ninguém, o servidor termina a conferência (BYE a todos) | a sala não ficar sem responsável | 5 | 2 | Afonso Lopes |
 
-**Total:** 47 story points.
+**Total:** 52 story points.
+
+## Alterações ao backlog
+
+| Data | Alteração | Motivo |
+| --- | --- | --- |
+| 03/12 (Sprint Review 1) | US11 passa do Sprint 3 para o Sprint 2 | só depende da sala comum, que já funciona; equilibra a carga da equipa |
+| 03/12 (Sprint Review 1) | Nova US15 (5 SP), Sprint 2 | funcionalidade opcional proposta pelo PO na Sprint Review 1 |
+| 03/12 (Sprint Review 1) | US10 passa a usar DTMF por SIP INFO | indicação do PO: a tecla é DTMF; o RTP (RFC 4733) não passa pelo Kamailio, o SIP INFO passa |
+
+## Sprints
+
+| Sprint | Datas | User stories | SP |
+| --- | --- | --- | --- |
+| 1 | até 03/12 | US1–US6 | 12 |
+| 2 | 03/12 – 10/12 | US7, US8, US9, US10, US11, US12, US15 | 29 |
+| 3 | 10/12 – 17/12 | US13, US14 + README final | 11 |
+
+Definition of Done: desenho (diagramas de sequência e de estados) feito **antes** do código, código no `main` por PR, capturas Wireshark/EdgeShark de cada cenário, README da US.
