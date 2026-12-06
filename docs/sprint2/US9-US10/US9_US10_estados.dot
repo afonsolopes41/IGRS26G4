@@ -1,0 +1,21 @@
+digraph US9_US10 {
+  rankdir=LR; bgcolor=white; nodesep=0.5; ranksep=0.9;
+  node [shape=box, style="rounded,filled", fillcolor="#e3effb", color="#2b4a6b", fontname="DejaVu Sans", fontsize=12];
+  edge [fontname="DejaVu Sans", fontsize=10, color="#37474f"];
+  ini [shape=circle, label="", width=0.25, fillcolor=black];
+  fim [shape=doublecircle, label="", width=0.2, fillcolor=black];
+  Recebido [label="Recebido\n(INVITE para team@,\nsala aberta)"];
+  Suspenso [label="Suspenso\n(t_suspend)", fillcolor="#fdf5dc", color="#6b5a1e"];
+  Aceite; Recusado; Fechou [label="Sala fechou"];
+  NaSala [label="Na sala\n(diálogo com o SEMS)", fillcolor="#e6f4e6", color="#2d5a2d"];
+  ini -> Recebido;
+  Recebido -> fim [label="responsável não registado\n/ 480"];
+  Recebido -> Suspenso [label="t_newtran, 100 Trying\n/ MESSAGE ao responsável"];
+  Suspenso -> Aceite [label="tecla # (INFO)\nou MESSAGE \"#\""];
+  Suspenso -> Recusado [label="tecla * (INFO)\nou MESSAGE \"*\""];
+  Suspenso -> Fechou [label="responsável sai\nsem substituto (US15)"];
+  Aceite -> NaSala [label="t_continue: INVITE ao SEMS\n/ 200 OK, ACK"];
+  Recusado -> fim [label="t_continue\n/ 603 Decline"];
+  Fechou -> fim [label="t_continue\n/ 480"];
+  NaSala -> fim [label="BYE"];
+}

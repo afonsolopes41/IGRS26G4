@@ -1,0 +1,17 @@
+sequenceDiagram
+    autonumber
+    participant J as João (colaborador)
+    participant K as Kamailio (acme.operador)
+    participant L as Leader (responsável da sala)
+    J->>K: INVITE sip:team@acme.operador (SDP)
+    K-->>J: 100 Trying
+    Note over K: US9: t_suspend (INVITE fica à espera)
+    K->>L: MESSAGE "joao pede para entrar. Tecla #35; aceita, tecla * rejeita."
+    L-->>K: 200 OK
+    Note over L: o leader carrega na tecla *
+    L->>K: INFO Signal=*
+    K-->>L: 200 OK
+    Note over K: US10: t_continue → resume_team_invite
+    K-->>J: 603 Decline (serviço recusado)
+    J->>K: ACK
+    Note over J,K: Alternativa sem DTMF: o leader envia MESSAGE para team@ com "#35;" ou "*"<br/>(200 OK, 404 se não houver pedidos, 488 se o texto for outro)
