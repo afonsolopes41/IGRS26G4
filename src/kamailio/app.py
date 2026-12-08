@@ -155,7 +155,7 @@ class kamailio:
 
             return 1
 
-        
+
         # US7 & US8: Sala de equipa (team@acme.operador)
         if pv("$rU") == "team" and is_acme(pv("$rd")):
             team_open = KSR.pv.get("$sht(room=>team_open)")
@@ -169,12 +169,23 @@ class kamailio:
             # US7: Se for o leader a abrir a sala, armamos o reply route para apanhar o 200 OK
             if pv("$fu") == LEADER_AOR:
                 KSR.tm.t_on_reply("ksr_reply_route")
-                forward_to_team_room()
+
+                # US11: Monitorizar falhas SIP ao iniciar a conferencia
+                if team_open != "1":
+                    KSR.tm.t_on_failure("ksr_failure_route_INVITE")
+
+                resultado = forward_to_team_room()
+
+                # US11: Contabilizar falhas imediatas de encaminhamento
+                if resultado < 0 and team_open != "1":
+                    KSR.htable.sht_inc("kpi", "failed_conferences")
+                    KSR.info("US11: Falha ao iniciar conferencia team\n")
+
                 return 1
 
             # US9: sala aberta e pedido de um colaborador -> aprovação do responsável
             return self.request_owner_approval(msg)
-        
+
         if KSR.registrar.lookup("location") < 0: # Cenário do Utilizador Não Registado
             reply(404, "Not Found")
             return 1
@@ -302,7 +313,8 @@ class kamailio:
         decision = KSR.htable.sht_get("pending", key)
         KSR.htable.sht_rm("pending", key)
         if decision == "#":
-            KSR.htable.sht_inc("kpi", "team_requests_accepted")   # KPI (US11)
+            # US11: Monitorizar a entrada do participante
+            KSR.tm.t_on_reply("ksr_onreply_route_team_member")   # KPI (US11)
             forward_to_team_room()                     # aceite -> SEMS
         else:
             KSR.htable.sht_inc("kpi", "team_requests_rejected")   # KPI (US11)
@@ -314,6 +326,11 @@ class kamailio:
         # US7: 200 OK do INVITE do leader para a team -> sala ABERTA
         # ($rs é um inteiro; só conta o INVITE do leader para team@, não as chamadas normais dele)
         if KSR.pv.geti("$rs") == 200 and pv("$rm") == "INVITE" and pv("$fu") == LEADER_AOR and pv("$tU") == "team":
+
+            # US11: Contabilizar nova conferencia de equipa
+            if KSR.htable.sht_get("room", "team_open") != "1":
+                KSR.htable.sht_inc("kpi", "total_conferences")
+
             KSR.pv.sets("$sht(room=>team_open)", "1")
             KSR.pv.sets("$sht(room=>team_owner)", pv("$fu"))
             KSR.info("US7: sala de equipa ABERTA, owner %s\n" % pv("$fu"))
@@ -334,6 +351,15 @@ class kamailio:
                 # US11: Contabilizar conferencia quando entra o primeiro participante
                 if KSR.htable.sht_inc("room", "common_active") == 1:
                     KSR.htable.sht_inc("kpi", "total_conferences")
+
+        return 1
+
+    # US11: Contabilizar pedidos aceites com entrada na sala
+    def ksr_onreply_route_team_member(self, msg):
+
+        if KSR.pv.geti("$rs") == 200:
+            KSR.htable.sht_inc("kpi", "team_requests_accepted")
+            KSR.info("US11: Participante aceite na sala team\n")
 
         return 1
 
@@ -401,7 +427,7 @@ def room_owner():
 
 def forward_to_team_room():
     """US10: envia o INVITE para a sala team do SEMS."""
-    forward_to_conference("team")
+    return forward_to_conference("team")
 
 
 def dtmf_key(body):
