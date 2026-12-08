@@ -59,7 +59,7 @@ class kamailio:
     # --- Pedidos dentro de um diálogo ---
     def route_in_dialog(self, msg):
         # US7: Se for BYE enviado pelo leader, fecha a sala de equipa
-        if msg.Method == "BYE" and pv("$fu") == LEADER_AOR:
+        if msg.Method == "BYE" and pv("$fu") == LEADER_AOR and pv("$tU") == "team":
             KSR.pv.sets("$sht(room=>team_open)", "0")
             KSR.pv.sets("$sht(room=>team_owner)", "")
             KSR.info("US7: sala de equipa FECHADA, room apagada\n")
@@ -156,7 +156,8 @@ class kamailio:
 
     def ksr_reply_route(self, msg):
         # US7: 200 OK do INVITE do leader para a team -> sala ABERTA
-        if pv("$rs") == "200" and pv("$rm") == "INVITE" and pv("$fu") == LEADER_AOR:
+        # ($rs é um inteiro; só conta o INVITE do leader para team@, não as chamadas normais dele)
+        if KSR.pv.geti("$rs") == 200 and pv("$rm") == "INVITE" and pv("$fu") == LEADER_AOR and pv("$tU") == "team":
             KSR.pv.sets("$sht(room=>team_open)", "1")
             KSR.pv.sets("$sht(room=>team_owner)", pv("$fu"))
             KSR.info("US7: sala de equipa ABERTA, owner %s\n" % pv("$fu"))
