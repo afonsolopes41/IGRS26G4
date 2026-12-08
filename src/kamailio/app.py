@@ -93,7 +93,7 @@ class kamailio:
         KSR.registrar.save("location", 0)
         return 1
 
-    # --- INVITE: US3, US5, US6, US7, US9 ---
+    # --- INVITE: US3, US5, US6, US7, US8, US9 ---
     def route_invite(self, msg):
         # US6 (serviço seguro): quem inicia a chamada tem de estar registado
         if not caller_registered():
@@ -106,11 +106,20 @@ class kamailio:
             forward_to_conference("common")
             return 1
         
-        # US7: Sala de equipa (team@acme.operador)
+        # US7 & US8: Sala de equipa (team@acme.operador)
         if pv("$rU") == "team" and is_acme(pv("$rd")):
-            # Se for o leader a abrir a sala, armamos o reply route para apanhar o 200 OK
+            team_open = KSR.pv.get("$sht(room=>team_open)")
+
+            # US8: Se a sala estiver fechada (não for "1") e quem liga NÃO for o leader
+            if team_open != "1" and pv("$fu") != LEADER_AOR:
+                KSR.info("US8: Sala de equipa fechada. A rejeitar INVITE de %s com 480.\n" % pv("$fu"))
+                reply(480, "Temporarily Unavailable")
+                return 1
+
+            # US7: Se for o leader a abrir a sala, armamos o reply route para apanhar o 200 OK
             if pv("$fu") == LEADER_AOR:
                 KSR.tm.t_on_reply("ksr_reply_route")
+            
             forward_to_conference("team")
             return 1
         
