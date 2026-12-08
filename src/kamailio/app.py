@@ -58,6 +58,12 @@ class kamailio:
 
     # --- Pedidos dentro de um diálogo ---
     def route_in_dialog(self, msg):
+        # US7: Se for BYE enviado pelo leader, fecha a sala de equipa
+        if msg.Method == "BYE" and pv("$fu") == LEADER_AOR and pv("$tU") == "team":
+            KSR.pv.sets("$sht(room=>team_open)", "0")
+            KSR.pv.sets("$sht(room=>team_owner)", "")
+            KSR.info("US7: sala de equipa FECHADA, room apagada\n")
+
         if KSR.rr.loose_route() > 0: # Cenário de Encerramento
             KSR.tm.t_relay()
             return 1
@@ -83,12 +89,11 @@ class kamailio:
             reply(404, "Not Found")
             return 1
 
-        # Registo, refresh ou deregisto válido: o registrar atualiza a base de
-        # dados de registos (usrloc) e responde 200 OK
+        # Registo, refresh ou deregisto válido: o registrar atualiza a base de dados
         KSR.registrar.save("location", 0)
         return 1
 
-    # --- INVITE: US3, US5, US6, US7, US8, US9 ---
+    # --- INVITE: US3, US5, US6, US7, US9 ---
     def route_invite(self, msg):
         # US6 (serviço seguro): quem inicia a chamada tem de estar registado
         if not caller_registered():
@@ -96,10 +101,17 @@ class kamailio:
             reply(403, "Forbidden")
             return 1
 
-        # US5/US7: pedidos para common@ e team@ (a implementar, com forward_to_conference)
         # US5: Sala de conferencias comum (Goncalo)
         if pv("$rU") == "common" and is_acme(pv("$rd")):
             forward_to_conference("common")
+            return 1
+        
+        # US7: Sala de equipa (team@acme.operador)
+        if pv("$rU") == "team" and is_acme(pv("$rd")):
+            # Se for o leader a abrir a sala, armamos o reply route para apanhar o 200 OK
+            if pv("$fu") == LEADER_AOR:
+                KSR.tm.t_on_reply("ksr_reply_route")
+            forward_to_conference("team")
             return 1
         
         if KSR.registrar.lookup("location") < 0: # Cenário do Utilizador Não Registado
@@ -117,7 +129,7 @@ class kamailio:
             reply(403, "Forbidden")
             return 1
 
-        # US4: validar@ (a implementar)
+        # US4: validar@
         if(pv("$rU") == "validar" and is_acme(pv("$rd"))):
             if (pv("$rb").strip() != "0000" or not is_acme(pv("$fd"))):
                 reply(403, "Forbidden")
@@ -126,7 +138,7 @@ class kamailio:
                 KSR.pv.sets("$sht(valid=>$fu)", "1")
                 reply(200, "OK")
                 return 1
-        # US10: resposta do leader (a implementar)
+        # US10: resposta do leader
         if KSR.registrar.lookup("location") < 0:
             reply(404, "Not Found")
             return 1
@@ -134,6 +146,12 @@ class kamailio:
         return 1
 
     def ksr_reply_route(self, msg):
+        # US7: 200 OK do INVITE do leader para a team -> sala ABERTA
+        # ($rs é um inteiro; só conta o INVITE do leader para team@, não as chamadas normais dele)
+        if KSR.pv.geti("$rs") == 200 and pv("$rm") == "INVITE" and pv("$fu") == LEADER_AOR and pv("$tU") == "team":
+            KSR.pv.sets("$sht(room=>team_open)", "1")
+            KSR.pv.sets("$sht(room=>team_owner)", pv("$fu"))
+            KSR.info("US7: sala de equipa ABERTA, owner %s\n" % pv("$fu"))
         return 1
 
     def ksr_onsend_route(self, msg):
@@ -153,8 +171,7 @@ def pv(name):
 
 
 def caller_registered():
-    """US6: True se quem inicia o pedido (From) estiver registado.
-    Pedidos gerados pelo próprio Kamailio (ex.: MESSAGE ao leader, US9) são aceites."""
+    """US6: True se quem inicia o pedido (From) estiver registado."""
     if pv("$si") == pv("$Ri"):
         return True
     return KSR.registrar.registered_uri("location", pv("$fu")) > 0
