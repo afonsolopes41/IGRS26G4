@@ -16,6 +16,13 @@
 ![Rejeitar](US9_US10_sequencia_rejeitar.png)
 ![Estados](US9_US10_estados.png)
 
+**Porque é que os diagramas são comuns às duas US:** a US9 (pedido e aviso ao leader) e a US10 (decisão do leader) são duas metades da **mesma transação INVITE**: a US9 suspende-a e a US10 retoma-a. Um diagrama só da US9 acabaria com o INVITE pendurado, sem resposta final; um só da US10 começaria a meio, sem se ver de onde vem o pedido. Por isso há um diagrama por **cenário** (aceitar e rejeitar), e em cada um a zona azul é a US9 e a zona amarela a US10:
+
+| Passos do diagrama "aceitar" | US |
+| --- | --- |
+| 1–4: INVITE, 100 Trying, t_suspend, MESSAGE ao leader | US9 |
+| 5–11: INFO com a tecla, t_continue, INVITE ao SEMS, 200 OK, ACK | US10 |
+
 ## 2. Decisões de desenho
 
 **O INVITE fica em espera (`t_suspend`).** O pedido do colaborador não pode ser respondido enquanto o leader não decide. O Kamailio cria a transação (`t_newtran`), responde `100 Trying` (o terminal deixa de retransmitir) e suspende-a. Guarda o identificador da transação (`$T(id_index)`, `$T(id_label)`) na htable `pending`. Quando o leader decide, `t_continue` retoma exatamente essa transação. Por isso o colaborador recebe a resposta final (200 ou 603) no **mesmo** INVITE que enviou.
@@ -37,7 +44,8 @@
 | `pending=><AoR>` | `index:label` da transação suspensa |
 | `pending=>queue` | AoRs à espera, por ordem de chegada |
 | `pending=>decision::<index>:<label>` | `#` ou `*`, lido ao retomar |
-| `room=>owner` | quem aprova (o leader, ou o substituto da US15) |
+| `room=>team_open`, `room=>team_owner` | sala aberta (US7) e quem aprova (o leader, ou o substituto da US15) |
+| `kpi=>team_requests_accepted` / `_rejected` | contadores para os KPIs (US11) |
 
 ## 3. Transações e diálogos
 
