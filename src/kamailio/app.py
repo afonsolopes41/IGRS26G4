@@ -263,6 +263,11 @@ class kamailio:
 
     def route_owner_message(self, msg):
         """US10: MESSAGE do responsável para team@: "#", "*", "# <AoR>" ou "* <AoR>"."""
+        # O Twinkle envia "está a escrever" (application/im-iscomposing+xml) antes do texto:
+        # não é uma resposta, aceita-se e ignora-se
+        if "im-iscomposing" in pv("$hdr(Content-Type)").lower():
+            reply(200, "OK")
+            return 1
         parts = pv("$rb").strip().split()
         cmd = parts[0].lower() if parts else ""
         arg = to_aor(parts[1]) if len(parts) > 1 else ""
