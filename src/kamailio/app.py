@@ -62,6 +62,9 @@ class kamailio:
 
     # --- Pedidos dentro de um diálogo ---
     def route_in_dialog(self, msg):
+        # US10: tecla # ou * do responsável da sala, enviada como DTMF por SIP INFO
+        if msg.Method == "INFO" and pv("$tU") == "team" and pv("$fu") == room_owner():
+            return self.route_owner_dtmf(msg)
         # US7: Se for BYE enviado pelo leader, fecha a sala de equipa
         if msg.Method == "BYE" and pv("$fu") == LEADER_AOR and pv("$tU") == "team":
             KSR.pv.sets("$sht(room=>team_open)", "0")
@@ -166,9 +169,11 @@ class kamailio:
             # US7: Se for o leader a abrir a sala, armamos o reply route para apanhar o 200 OK
             if pv("$fu") == LEADER_AOR:
                 KSR.tm.t_on_reply("ksr_reply_route")
-            
-            forward_to_conference("team")
-            return 1
+                forward_to_team_room()
+                return 1
+
+            # US9: sala aberta e pedido de um colaborador -> aprovação do responsável
+            return self.request_owner_approval(msg)
         
         if KSR.registrar.lookup("location") < 0: # Cenário do Utilizador Não Registado
             reply(404, "Not Found")
@@ -202,14 +207,110 @@ class kamailio:
                 KSR.pv.sets("$sht(valid=>$fu)", "1")
                 reply(200, "OK")
                 return 1
-        # US10: resposta do leader
+        # US10: resposta do responsável da sala (# aceita, * rejeita)
+        if pv("$rU") == "team" and is_acme(pv("$rd")) and pv("$fu") == room_owner():
+            return self.route_owner_message(msg)
+
         if KSR.registrar.lookup("location") < 0:
             reply(404, "Not Found")
             return 1
         KSR.tm.t_relay()
         return 1
 
+    # ==================================================================
+    # Sala de equipa: US9/US10 (Afonso Lopes)
+    # Estado partilhado (htable "room", chaves da US7):
+    #   room=>team_open   "1" sala aberta, "0" fechada
+    #   room=>team_owner  AoR de quem aprova pedidos (leader, ou o substituto da US15)
+    # Pedidos pendentes (htable "pending"): pending=><AoR> = "index:label",
+    #   pending=>queue = AoRs por ordem de chegada (US9/US10)
+    # ==================================================================
+    # ---------------- US9: pedir aprovação ----------------
+    def request_owner_approval(self, msg):
+        """US9: suspende o INVITE e envia uma MESSAGE ao responsável da sala."""
+        requester = pv("$fu")
+        owner = room_owner()
+        if KSR.registrar.registered_uri("location", owner) < 0:
+            reply(480, "Temporarily Unavailable")      # responsável não contactável
+            return 1
+
+        KSR.tm.t_newtran()                     # transação: absorve retransmissões do INVITE
+        KSR.tm.t_reply(100, "Trying")          # o terminal deixa de retransmitir
+        if KSR.tmx.t_suspend() < 0:
+            KSR.tm.t_reply(500, "Server Internal Error")
+            return 1
+
+        index = KSR.pv.geti("$T(id_index)")
+        label = KSR.pv.geti("$T(id_label)")
+        KSR.htable.sht_sets("pending", requester, "%d:%d" % (index, label))
+        list_add("pending", "queue", requester)
+        KSR.info("US9: INVITE de %s suspenso (index=%d label=%d)\n" % (requester, index, label))
+
+        send_message(owner, "sip:team@" + DOMAIN,
+                     "%s pede para entrar na sala de equipa. Tecla # aceita, tecla * rejeita." % requester)
+        return 1
+
+    # ---------------- US10: decisão do responsável ----------------
+    def route_owner_dtmf(self, msg):
+        """US10: o responsável carrega # ou * durante a conferência. O Twinkle envia
+        a tecla num SIP INFO (application/dtmf-relay: "Signal=#"), que passa pelo
+        Kamailio graças ao Record-Route. O INFO é respondido aqui (não vai ao SEMS)."""
+        key = dtmf_key(pv("$rb"))
+        reply(200, "OK")
+        if key in ("#", "*"):
+            self.decide(key, list_first("pending", "queue"))
+        return 1
+
+    def route_owner_message(self, msg):
+        """US10: MESSAGE do responsável para team@: "#", "*", "# <AoR>" ou "* <AoR>"."""
+        # O Twinkle envia "está a escrever" (application/im-iscomposing+xml) antes do texto:
+        # não é uma resposta, aceita-se e ignora-se
+        if "im-iscomposing" in pv("$hdr(Content-Type)").lower():
+            reply(200, "OK")
+            return 1
+        parts = pv("$rb").strip().split()
+        cmd = parts[0].lower() if parts else ""
+        arg = to_aor(parts[1]) if len(parts) > 1 else ""
+
+        if cmd not in ("#", "*"):
+            reply(488, "Not Acceptable Here")          # só # ou *
+            return 1
+        if not self.decide(cmd, arg or list_first("pending", "queue")):
+            reply(404, "No Pending Request")
+            return 1
+        reply(200, "OK")
+        return 1
+
+    def decide(self, decision, requester):
+        """US10: retoma o INVITE suspenso de `requester` com a decisão # ou *."""
+        data = KSR.htable.sht_get("pending", requester) if requester else None
+        if not data:
+            KSR.info("US10: %s sem pedido pendente\n" % decision)
+            return False
+        KSR.htable.sht_rm("pending", requester)
+        list_remove("pending", "queue", requester)
+        index, label = (int(x) for x in data.split(":"))
+        KSR.htable.sht_sets("pending", "decision::%d:%d" % (index, label), decision)
+        KSR.info("US10: responsavel respondeu %s a %s\n" % (decision, requester))
+        if KSR.tmx.t_continue(index, label, "resume_team_invite") < 0:
+            KSR.err("US10: o pedido de %s ja tinha expirado\n" % requester)
+        return True
+
+    def resume_team_invite(self, msg):
+        """US10: corre quando o INVITE suspenso é retomado (t_continue)."""
+        key = "decision::%d:%d" % (KSR.pv.geti("$T(id_index)"), KSR.pv.geti("$T(id_label)"))
+        decision = KSR.htable.sht_get("pending", key)
+        KSR.htable.sht_rm("pending", key)
+        if decision == "#":
+            KSR.htable.sht_inc("kpi", "team_requests_accepted")   # KPI (US11)
+            forward_to_team_room()                     # aceite -> SEMS
+        else:
+            KSR.htable.sht_inc("kpi", "team_requests_rejected")   # KPI (US11)
+            KSR.tm.t_reply(603, "Decline")             # rejeitado -> serviço recusado
+        return 1
+
     def ksr_reply_route(self, msg):
+
         # US7: 200 OK do INVITE do leader para a team -> sala ABERTA
         # ($rs é um inteiro; só conta o INVITE do leader para team@, não as chamadas normais dele)
         if KSR.pv.geti("$rs") == 200 and pv("$rm") == "INVITE" and pv("$fu") == LEADER_AOR and pv("$tU") == "team":
@@ -286,6 +387,77 @@ def is_deregister():
     expires = pv("$hdr(Expires)").strip()
     contact = pv("$hdr(Contact)").replace(" ", "").lower()
     return expires == "0" or contact == "*" or re.search(r"expires=0(?!\d)", contact) is not None
+
+
+def room_is_open():
+    """US7/US8: True se o leader já abriu a sala de equipa."""
+    return KSR.htable.sht_get("room", "team_open") == "1"
+
+
+def room_owner():
+    """US10/US15: quem aprova os pedidos (leader, ou quem ele indicou ao sair)."""
+    return KSR.htable.sht_get("room", "team_owner") or LEADER_AOR
+
+
+def forward_to_team_room():
+    """US10: envia o INVITE para a sala team do SEMS."""
+    forward_to_conference("team")
+
+
+def dtmf_key(body):
+    """US10: tecla de um corpo SIP INFO. application/dtmf-relay ("Signal=#") ou
+    application/dtmf ("#"); alguns terminais enviam 11 para # e 10 para *."""
+    body = body.strip()
+    m = re.search(r"Signal\s*=\s*(\S+)", body, re.IGNORECASE)
+    key = m.group(1) if m else body.split()[0] if body else ""
+    return {"11": "#", "10": "*"}.get(key, key)
+
+
+def to_aor(text):
+    """US15: "joao" ou "sip:joao@acme.operador" -> "sip:joao@acme.operador"."""
+    text = text.strip()
+    if not text.startswith("sip:"):
+        text = "sip:" + text
+    if "@" not in text:
+        text += "@" + DOMAIN
+    return text
+
+
+# Listas guardadas numa htable como texto separado por vírgulas (partilhadas entre processos)
+def list_get(table, key):
+    return [a for a in (KSR.htable.sht_get(table, key) or "").split(",") if a]
+
+
+def list_add(table, key, value):
+    items = [a for a in list_get(table, key) if a != value] + [value]
+    KSR.htable.sht_sets(table, key, ",".join(items))
+
+
+def list_remove(table, key, value):
+    items = [a for a in list_get(table, key) if a != value]
+    if items:
+        KSR.htable.sht_sets(table, key, ",".join(items))
+    else:
+        KSR.htable.sht_rm(table, key)
+
+
+def list_first(table, key):
+    items = list_get(table, key)
+    return items[0] if items else ""
+
+
+def send_message(to_aor, from_aor, text):
+    """US9/US15: o Kamailio envia uma SIP MESSAGE (módulo uac). Como outbound proxy usa-se
+    o próprio Kamailio, que faz lookup do destino e a encaminha para o terminal."""
+    me = "sip:%s:%s" % (pv("$Ri"), pv("$Rp"))
+    KSR.pv.sets("$uac_req(method)", "MESSAGE")
+    KSR.pv.sets("$uac_req(ruri)", to_aor)
+    KSR.pv.sets("$uac_req(turi)", to_aor)
+    KSR.pv.sets("$uac_req(furi)", from_aor)
+    KSR.pv.sets("$uac_req(ouri)", me)
+    KSR.pv.sets("$uac_req(hdrs)", "Content-Type: text/plain\r\n")
+    KSR.pv.sets("$uac_req(body)", text)
+    KSR.uac.uac_req_send()
 
 
 def reply(code, reason):

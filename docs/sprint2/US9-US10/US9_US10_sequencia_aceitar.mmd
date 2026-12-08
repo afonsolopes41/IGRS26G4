@@ -1,0 +1,22 @@
+sequenceDiagram
+    autonumber
+    participant M as Maria (colaboradora)
+    participant K as Kamailio (acme.operador)
+    participant L as Leader (responsável da sala)
+    participant S as SEMS (sala team)
+    Note over L,S: Sala aberta pelo leader (US7)<br/>diálogo L ↔ S passa pelo Kamailio (Record-Route)
+    M->>K: INVITE sip:team@acme.operador (SDP)
+    K-->>M: 100 Trying
+    Note over K: US9: t_newtran + t_suspend<br/>pending=>maria = index:label
+    K->>L: MESSAGE (From: team@) "maria pede para entrar. Tecla #35; aceita, tecla * rejeita."
+    L-->>K: 200 OK
+    Note over L: o leader carrega na tecla #35; (DTMF)
+    L->>K: INFO (no diálogo L ↔ S) Signal=#35;
+    K-->>L: 200 OK (o INFO não segue para o SEMS)
+    Note over K: US10: t_continue → resume_team_invite<br/>dlg_manage + R-URI = sip:team@sems:5050
+    K->>S: INVITE sip:team@sems:5050 (Record-Route)
+    S-->>K: 200 OK (SDP)
+    K-->>M: 200 OK (SDP)
+    M->>K: ACK
+    K->>S: ACK
+    Note over M,S: RTP Maria ↔ SEMS (áudio da sala de equipa)
