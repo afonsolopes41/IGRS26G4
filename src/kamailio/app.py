@@ -35,6 +35,10 @@ class kamailio:
         # --- US6: Bloquear utilizadores/domínios externos ---
         if msg.Method != "ACK" and not is_acme(pv("$fd")):
             KSR.info("US6: bloqueado %s de %s\n" % (msg.Method, pv("$fu")))
+
+            # US11: Contabilizar acessos proibidos
+            KSR.htable.sht_inc("kpi", "forbidden_accesses")
+
             reply(403, "Forbidden")
             return 1
 
@@ -64,9 +68,23 @@ class kamailio:
             KSR.pv.sets("$sht(room=>team_owner)", "")
             KSR.info("US7: sala de equipa FECHADA, room apagada\n")
 
+        # US11: Identificar o fim das chamadas
+        if msg.Method == "BYE":
+            KSR.info("US11: BYE recebido - Call-ID: %s\n" % pv("$ci"))
+
         if KSR.rr.loose_route() > 0: # Cenário de Encerramento
+
+            # US11: Atualizar participantes quando uma chamada termina
+            if msg.Method == "BYE":
+                call_id = pv("$ci")
+
+                if call_id and KSR.htable.sht_get("common_calls", call_id) is not None:
+                    KSR.htable.sht_rm("common_calls", call_id)
+                    KSR.htable.sht_dec("room", "common_active")
+
             KSR.tm.t_relay()
             return 1
+
         if msg.Method == "ACK":
             if KSR.tm.t_check_trans() > 0:
                 KSR.tm.t_relay()
@@ -79,6 +97,10 @@ class kamailio:
         # US1: Rejeitar domínios que não sejam acme.operador
         domain = pv("$rd")
         if not is_acme(domain):
+
+            # US11: Contabilizar acessos proibidos
+            KSR.htable.sht_inc("kpi", "forbidden_accesses")
+
             reply(403, "Forbidden")
             return 1
 
@@ -89,8 +111,14 @@ class kamailio:
             reply(404, "Not Found")
             return 1
 
-        # Registo, refresh ou deregisto válido: o registrar atualiza a base de dados
-        KSR.registrar.save("location", 0)
+        # Registo, refresh ou deregisto válido: o registrar atualiza a base de
+        # dados de registos (usrloc) e responde 200 OK
+        resultado = KSR.registrar.save("location", 0)
+
+        # US11: Contabilizar registos bem-sucedidos
+        if resultado > 0 and not is_deregister():
+            KSR.htable.sht_inc("kpi", "successful_registrations")
+
         return 1
 
     # --- INVITE: US3, US5, US6, US7, US8, US9 ---
@@ -98,13 +126,32 @@ class kamailio:
         # US6 (serviço seguro): quem inicia a chamada tem de estar registado
         if not caller_registered():
             KSR.info("US6: INVITE de %s sem registo -> 403\n" % pv("$fu"))
+
+            # US11: Contabilizar acessos proibidos
+            KSR.htable.sht_inc("kpi", "forbidden_accesses")
+
             reply(403, "Forbidden")
             return 1
 
         # US5: Sala de conferencias comum (Goncalo)
         if pv("$rU") == "common" and is_acme(pv("$rd")):
-            forward_to_conference("common")
+
+            # US11: Monitorizar entradas na conferencia
+            KSR.tm.t_on_reply("ksr_onreply_route_common")
+
+            # US11: Monitorizar falhas SIP ao iniciar uma conferencia
+            if KSR.htable.sht_get("room", "common_active") == 0:
+                KSR.tm.t_on_failure("ksr_failure_route_INVITE")
+
+            resultado = forward_to_conference("common")
+
+            # US11: Contabilizar falhas ao iniciar conferencias
+            if resultado < 0 and KSR.htable.sht_get("room", "common_active") == 0:
+                KSR.htable.sht_inc("kpi", "failed_conferences")
+                KSR.info("US11: Falha ao iniciar conferencia common\n")
+
             return 1
+
         
         # US7 & US8: Sala de equipa (team@acme.operador)
         if pv("$rU") == "team" and is_acme(pv("$rd")):
@@ -135,12 +182,20 @@ class kamailio:
         # US6 (serviço seguro): quem envia a mensagem tem de estar registado
         if not caller_registered():
             KSR.info("US6: MESSAGE de %s sem registo -> 403\n" % pv("$fu"))
+
+            # US11: Contabilizar acessos proibidos
+            KSR.htable.sht_inc("kpi", "forbidden_accesses")
+
             reply(403, "Forbidden")
             return 1
 
         # US4: validar@
         if(pv("$rU") == "validar" and is_acme(pv("$rd"))):
             if (pv("$rb").strip() != "0000" or not is_acme(pv("$fd"))):
+
+                # US11: Contabilizar acessos proibidos
+                KSR.htable.sht_inc("kpi", "forbidden_accesses")
+
                 reply(403, "Forbidden")
                 return 1
             else:
@@ -166,8 +221,43 @@ class kamailio:
     def ksr_onsend_route(self, msg):
         return 1
 
+    # US11: Contabilizar novas conferencias na sala comum
+    def ksr_onreply_route_common(self, msg):
+        if str(pv("$rs")) == "200":
+            call_id = pv("$ci")
+
+            # US11: Evitar contabilizar a mesma chamada duas vezes
+            if call_id and KSR.htable.sht_get("common_calls", call_id) is None:
+                KSR.htable.sht_seti("common_calls", call_id, 1)
+
+                # US11: Contabilizar conferencia quando entra o primeiro participante
+                if KSR.htable.sht_inc("room", "common_active") == 1:
+                    KSR.htable.sht_inc("kpi", "total_conferences")
+
+        return 1
+
+
     def ksr_failure_route_INVITE(self, msg):
-        # US11: falhas do servidor de conferências (408/5xx) contam como KPI
+        # US11: Obter o codigo da falha SIP
+        code = int(pv("$T_reply_code") or 0)
+
+        # US11: Contabilizar falhas tecnicas
+        if code == 408 or 500 <= code <= 599:
+            KSR.htable.sht_inc("kpi", "failed_conferences")
+            KSR.info("US11: Falha SIP %d ao iniciar conferencia\n" % code)
+
+        return 1
+
+
+    def ksr_htable_event(self, msg, evname):
+        if evname == "htable:mod-init":
+            KSR.htable.sht_seti("kpi", "successful_registrations", 0)
+            KSR.htable.sht_seti("kpi", "forbidden_accesses", 0)
+            KSR.htable.sht_seti("kpi", "team_requests_accepted", 0)
+            KSR.htable.sht_seti("kpi", "team_requests_rejected", 0)
+            KSR.htable.sht_seti("kpi", "total_conferences", 0)
+            KSR.htable.sht_seti("kpi", "failed_conferences", 0)
+            KSR.htable.sht_seti("room", "common_active", 0)
         return 1
 
 
@@ -207,4 +297,4 @@ def forward_to_conference(room):
     """Encaminha o pedido atual para a sala `room` do SEMS (ex.: "common", "team")."""
     KSR.pv.sets("$ru", "sip:%s@%s" % (room, CONF_HOST))
     KSR.rr.record_route()
-    KSR.tm.t_relay()
+    return KSR.tm.t_relay()
