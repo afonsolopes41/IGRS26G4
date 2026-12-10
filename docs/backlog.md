@@ -29,7 +29,7 @@ Story points em escala de Fibonacci (1, 2, 3, 5, 8). Derivado dos requisitos do 
 | US12 | E4 | Operador | ter a especificação YANG dos KPIs | documentar as métricas de forma standard | 3 | 2 | Rafael Silva |
 | US13 | E4 | Operador | consultar os KPIs por gNMI | aceder às métricas por uma interface standard | 8 | 3 | Rafael Silva |
 | US14 | E4 | Operador | guardar os KPIs de forma persistente e não persistente | não perder métricas e consultá-las rapidamente | 3 | 3 | Gonçalo Batista |
-| US15 | E3 | Team leader | indicar quem fica responsável pela sala antes de sair; se não indicar ninguém, o servidor termina a conferência (BYE a todos) | a sala não ficar sem responsável | 5 | 2 | Afonso Lopes |
+| US15 | E3 | Team leader | indicar quem fica responsável pela sala antes de sair; se não indicar ninguém, o servidor termina a conferência (BYE a todos) | a sala não ficar sem responsável | 5 | 3 | Afonso Lopes |
 
 **Total:** 52 story points.
 
