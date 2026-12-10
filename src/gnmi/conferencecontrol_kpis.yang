@@ -1,0 +1,52 @@
+module conferencecontrol_kpis {
+  yang-version 1.1;
+  namespace "urn:igrs26g4:conferencecontrol:kpis";
+  prefix cckpi;
+
+  import ietf-yang-types {
+    prefix yang;
+  }
+
+  organization "IGRS 2026/27 - Grupo 4";
+  description "KPIs do serviço ConferenceControl 2.0.";
+
+  container kpis {
+    description "Containers KPI do serviço ConferenceControl 2.0.";
+
+    leaf successful-registrations {
+      type yang:counter64;
+      config false;
+      description "Número de registos de utilizadores concluídos com sucesso.";
+    }
+
+    leaf forbidden-accesses {
+      type yang:counter64;
+      config false;
+      description "Número de pedidos recusados por acesso não autorizado.";
+    }
+
+    leaf team-requests-accepted {
+      type yang:counter64;
+      config false;
+      description "Número de pedidos de acesso à sala de equipa aceites.";
+    }
+
+    leaf team-requests-rejected {
+      type yang:counter64;
+      config false;
+      description "Número de pedidos de acesso à sala de equipa rejeitados.";
+    }
+
+    leaf total-conferences {
+      type yang:counter64;
+      config false;
+      description "Número total de conferências iniciadas com sucesso.";
+    }
+
+    leaf failed-conferences {
+      type yang:counter64;
+      config false;
+      description "Número de falhas ao iniciar conferências.";
+    }
+  }
+}
