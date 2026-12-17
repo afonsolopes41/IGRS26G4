@@ -7,6 +7,8 @@ services:
     image: kamailio:igrs_2026
     container_name: kamailio
     hostname: acme.operador
+    ports:
+      - "127.0.0.1:57400:57400"
     environment:
       - SIP_DOMAIN=acme.operador
       - WITH_DB=no
@@ -18,6 +20,21 @@ services:
       sipnet:
         aliases:
           - acme.operador
+    restart: unless-stopped
+
+  gnmi:
+    build:
+      context: .
+      dockerfile: docker/gnmi.dockerfile
+    image: gnmi:igrs_2026
+    container_name: gnmi
+    network_mode: "service:kamailio"
+    depends_on:
+      - kamailio
+    environment:
+      - GNMI_LISTEN_ADDR=0.0.0.0:57400
+      - KAMAILIO_RPC_SOCKET=tcp:127.0.0.1:2046
+    entrypoint: ["python3", "/app/gnmi_server.py"]
     restart: unless-stopped
 
   redis:
