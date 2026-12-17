@@ -67,14 +67,15 @@ class KpiGnmiService(rpc.gNMIServicer):
     def Get(self, request, context):
         response = pb.GetResponse()
         for requested_path in request.path:
-            try:
-                names = path_to_string(request.prefix) + path_to_string(requested_path)
-                if names == ["kpis"]:
-                    kpis = tuple(KPI_PATHS)
-                elif len(names) == 2 and names[0] == "kpis" and names[1] in KPI_PATHS:
-                    kpis = (names[1],)
-            except ValueError as error:
-                context.abort(grpc.StatusCode.NOT_FOUND, str(error))
+            names = path_to_string(request.prefix) + path_to_string(requested_path)
+
+            if names == ["kpis"]:
+                kpis = tuple(KPI_PATHS)
+            elif len(names) == 2 and names[0] == "kpis" and names[1] in KPI_PATHS:
+                kpis = (names[1],)
+            else:
+                context.abort(grpc.StatusCode.NOT_FOUND,
+                              "Path desconhecido: /" + "/".join(names))
 
             notification = response.notification.add(timestamp=time.time_ns())
             for path_name in kpis:
@@ -83,7 +84,7 @@ class KpiGnmiService(rpc.gNMIServicer):
                     value = read_kpi(key, context.time_remaining())
                 except RuntimeError as error:
                     context.abort(grpc.StatusCode.UNAVAILABLE, str(error))
-                    
+
                 update = notification.update.add()
                 update.path.elem.add(name="kpis")
                 update.path.elem.add(name=path_name)
