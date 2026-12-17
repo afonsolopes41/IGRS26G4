@@ -4,6 +4,8 @@ import re
 import subprocess
 import time
 
+import redis
+
 import grpc
 from gnmi import gnmi_pb2 as pb
 from gnmi import gnmi_pb2_grpc as rpc
@@ -25,6 +27,38 @@ def path_to_string(path):
             name = name.split(":", 1)[1]
         names.append(name)
     return names
+
+redis_client = redis.Redis(
+    host="sipnet.redis",
+    port=6379,
+    decode_responses=True,
+    socket_connect_timeout=2,
+    socket_timeout=2
+)
+
+def read_persistent_kpi(key):
+    try:
+        value = redis_client.get("kpi:" + key)
+
+        if value is None:
+            raise RuntimeError("KPI persistente inexistente: " + key)
+
+        value = int(value)
+
+    except redis.RedisError as error:
+        raise RuntimeError(
+            "Erro ao consultar Redis: " + key
+        ) from error
+
+    except ValueError as error:
+        raise RuntimeError(
+            "Valor invalido no Redis: " + key
+        ) from error
+
+    if not 0 <= value < 1 << 64:
+        raise RuntimeError("Valor invalido para o KPI: " + key)
+
+    return value
 
 def read_kpi(key, timeout):
     try:
@@ -66,29 +100,47 @@ class KpiGnmiService(rpc.gNMIServicer):
 
     def Get(self, request, context):
         response = pb.GetResponse()
+
         for requested_path in request.path:
             names = path_to_string(request.prefix) + path_to_string(requested_path)
 
-            if names == ["kpis"]:
+            if len(names) == 1 and names[0] in ("kpis", "persistent-kpis"):
+                origem = names[0]
                 kpis = tuple(KPI_PATHS)
-            elif len(names) == 2 and names[0] == "kpis" and names[1] in KPI_PATHS:
+
+            elif (
+                len(names) == 2
+                and names[0] in ("kpis", "persistent-kpis")
+                and names[1] in KPI_PATHS
+            ):
+                origem = names[0]
                 kpis = (names[1],)
+
             else:
-                context.abort(grpc.StatusCode.NOT_FOUND,
-                              "Path desconhecido: /" + "/".join(names))
+                context.abort(
+                    grpc.StatusCode.NOT_FOUND,
+                    "Path desconhecido: /" + "/".join(names)
+                )
 
             notification = response.notification.add(timestamp=time.time_ns())
+
             for path_name in kpis:
                 key = KPI_PATHS[path_name]
+
                 try:
-                    value = read_kpi(key, context.time_remaining())
+                    if origem == "kpis":
+                        value = read_kpi(key, context.time_remaining())
+                    else:
+                        value = read_persistent_kpi(key)
+
                 except RuntimeError as error:
                     context.abort(grpc.StatusCode.UNAVAILABLE, str(error))
 
                 update = notification.update.add()
-                update.path.elem.add(name="kpis")
+                update.path.elem.add(name=origem)
                 update.path.elem.add(name=path_name)
                 update.val.uint_val = value
+
         return response
     
     def Set(self, request, context):
