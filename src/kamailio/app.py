@@ -49,7 +49,7 @@ class kamailio:
             KSR.info("US6: bloqueado %s de %s\n" % (msg.Method, pv("$fu")))
 
             # US11: Contabilizar acessos proibidos
-            KSR.htable.sht_inc("kpi", "forbidden_accesses")
+            self.increment_kpi("forbidden_accesses")
 
             reply(403, "Forbidden")
             return 1
@@ -113,7 +113,7 @@ class kamailio:
         if not is_acme(domain):
 
             # US11: Contabilizar acessos proibidos
-            KSR.htable.sht_inc("kpi", "forbidden_accesses")
+            self.increment_kpi("forbidden_accesses")
 
             reply(403, "Forbidden")
             return 1
@@ -129,9 +129,9 @@ class kamailio:
         # dados de registos (usrloc) e responde 200 OK
         resultado = KSR.registrar.save("location", 0)
 
-        # US11: Contabilizar registos bem-sucedidos
+        # US11/US14: Contabilizar registos bem-sucedidos
         if resultado > 0 and not is_deregister():
-            KSR.htable.sht_inc("kpi", "successful_registrations")
+            self.increment_kpi("successful_registrations")
 
         return 1
 
@@ -142,7 +142,7 @@ class kamailio:
             KSR.info("US6: INVITE de %s sem registo -> 403\n" % pv("$fu"))
 
             # US11: Contabilizar acessos proibidos
-            KSR.htable.sht_inc("kpi", "forbidden_accesses")
+            self.increment_kpi("forbidden_accesses")
 
             reply(403, "Forbidden")
             return 1
@@ -161,7 +161,7 @@ class kamailio:
 
             # US11: Contabilizar falhas ao iniciar conferencias
             if resultado < 0 and KSR.htable.sht_get("room", "common_active") == 0:
-                KSR.htable.sht_inc("kpi", "failed_conferences")
+                self.increment_kpi("failed_conferences")
                 KSR.info("US11: Falha ao iniciar conferencia common\n")
 
             return 1
@@ -189,7 +189,7 @@ class kamailio:
 
                 # US11: Contabilizar falhas imediatas de encaminhamento
                 if resultado < 0 and team_open != "1":
-                    KSR.htable.sht_inc("kpi", "failed_conferences")
+                    self.increment_kpi("failed_conferences")
                     KSR.info("US11: Falha ao iniciar conferencia team\n")
 
                 return 1
@@ -211,7 +211,7 @@ class kamailio:
             KSR.info("US6: MESSAGE de %s sem registo -> 403\n" % pv("$fu"))
 
             # US11: Contabilizar acessos proibidos
-            KSR.htable.sht_inc("kpi", "forbidden_accesses")
+            self.increment_kpi("forbidden_accesses")
 
             reply(403, "Forbidden")
             return 1
@@ -221,7 +221,7 @@ class kamailio:
             if (pv("$rb").strip() != "0000" or not is_acme(pv("$fd"))):
 
                 # US11: Contabilizar acessos proibidos
-                KSR.htable.sht_inc("kpi", "forbidden_accesses")
+                self.increment_kpi("forbidden_accesses")
 
                 reply(403, "Forbidden")
                 return 1
@@ -317,7 +317,7 @@ class kamailio:
         elif decision == "close":
             KSR.tm.t_reply(480, "Temporarily Unavailable")   # US15: a sala fechou entretanto
         else:
-            KSR.htable.sht_inc("kpi", "team_requests_rejected")   # KPI (US11)
+            self.increment_kpi("team_requests_rejected")   # KPI (US11)
             KSR.tm.t_reply(603, "Decline")             # rejeitado -> serviço recusado
         return 1
 
@@ -383,7 +383,7 @@ class kamailio:
 
             # US11: Contabilizar nova conferencia de equipa
             if KSR.htable.sht_get("room", "team_open") != "1":
-                KSR.htable.sht_inc("kpi", "total_conferences")
+                self.increment_kpi("total_conferences")
 
             KSR.pv.sets("$sht(room=>team_open)", "1")
             KSR.pv.sets("$sht(room=>team_owner)", pv("$fu"))
@@ -404,7 +404,7 @@ class kamailio:
 
                 # US11: Contabilizar conferencia quando entra o primeiro participante
                 if KSR.htable.sht_inc("room", "common_active") == 1:
-                    KSR.htable.sht_inc("kpi", "total_conferences")
+                    self.increment_kpi("total_conferences")
 
         return 1
 
@@ -412,7 +412,7 @@ class kamailio:
     def ksr_onreply_route_team_member(self, msg):
 
         if KSR.pv.geti("$rs") == 200:
-            KSR.htable.sht_inc("kpi", "team_requests_accepted")
+            self.increment_kpi("team_requests_accepted")
             KSR.info("US11: Participante aceite na sala team\n")
 
         return 1
@@ -424,11 +424,19 @@ class kamailio:
 
         # US11: Contabilizar falhas tecnicas
         if code == 408 or 500 <= code <= 599:
-            KSR.htable.sht_inc("kpi", "failed_conferences")
+            self.increment_kpi("failed_conferences")
             KSR.info("US11: Falha SIP %d ao iniciar conferencia\n" % code)
 
         return 1
 
+    # US14: Atualizar KPI em memoria e no Redis
+    def increment_kpi(self, name):
+        KSR.htable.sht_inc("kpi", name)
+
+        try:
+            self.db.incr("kpi:" + name)
+        except Exception as e:
+            KSR.err("US14: Erro ao guardar KPI no Redis: %s\n" % e)
 
     def ksr_htable_event(self, msg, evname):
         if evname == "htable:mod-init":

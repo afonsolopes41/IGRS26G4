@@ -23,7 +23,7 @@ class RedisDB:
 
     def geti(self, key):
         return int(self.client.get(key))
-    
+
     def delete(self, key):
         return self.client.delete(key)
 
@@ -32,3 +32,7 @@ class RedisDB:
 
     def close(self):
         self.client.close()
+
+    # US14
+    def incr(self, key):
+        return self.client.incr(key)

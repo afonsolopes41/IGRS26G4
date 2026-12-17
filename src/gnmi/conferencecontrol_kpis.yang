@@ -49,4 +49,41 @@ module conferencecontrol_kpis {
       description "Número de falhas ao iniciar conferências.";
     }
   }
+
+
+  container persistent-kpis {
+    description "KPIs persistentes do serviço ConferenceControl 2.0, armazenados no Redis.";
+    config false;
+
+    leaf successful-registrations {
+      type yang:counter64;
+      description "Número persistente de registos de utilizadores concluídos com sucesso.";
+    }
+
+    leaf forbidden-accesses {
+      type yang:counter64;
+      description "Número persistente de pedidos recusados por acesso não autorizado.";
+    }
+
+    leaf team-requests-accepted {
+      type yang:counter64;
+      description "Número persistente de pedidos de acesso à sala de equipa aceites.";
+    }
+
+    leaf team-requests-rejected {
+      type yang:counter64;
+      description "Número persistente de pedidos de acesso à sala de equipa rejeitados.";
+    }
+
+    leaf total-conferences {
+      type yang:counter64;
+      description "Número persistente de conferências iniciadas com sucesso.";
+    }
+
+    leaf failed-conferences {
+      type yang:counter64;
+      description "Número persistente de falhas ao iniciar conferências.";
+    }
+  }
+
 }
