@@ -40,10 +40,7 @@ def read_persistent_kpi(key):
     try:
         value = redis_client.get("kpi:" + key)
 
-        if value is None:
-            raise RuntimeError("KPI persistente inexistente: " + key)
-
-        value = int(value)
+        value = int(value) if value is not None else 0
 
     except redis.RedisError as error:
         raise RuntimeError(
