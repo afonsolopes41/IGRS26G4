@@ -53,11 +53,10 @@ Um número sem participante recebe a MESSAGE `Numero N invalido (tecla 0 para ve
 
 ## 7. Testes
 
-| # | Cenário | Esperado | Captura automática |
-| --- | --- | --- | --- |
-| 1 | Leader carrega 0, depois 1, e sai | lista por MESSAGE; Maria avisada; Maria passa a responsável e aceita o João com # | `tests/US15/automatico/us15_substituto.pcapng` |
-| 2 | Responsável sai sem substituto | Kamailio envia BYE à Maria, ao João e ao SEMS | `tests/US15/automatico/us15_bye_todos.pcapng` |
-| 3 | Pedido pendente quando a sala fecha | `480` | `tests/US15/automatico/us15_pendente.pcapng` |
-| 4 | Tecla 7 sem participante | MESSAGE "Numero 7 invalido" | (testes automáticos) |
+Testes feitos com o Twinkle no ambiente Docker e capturados com o EdgeShark no contentor `kamailio`.
 
-As capturas com o Twinkle e o EdgeShark ficam em `tests/US15/twinkle/`. Os testes automáticos (`tests/automaticos/`) correm o Kamailio real com terminais SIP simulados: Sprint 1 e Sprint 2 + US15 passam todos.
+| # | Cenário | Esperado | Captura |
+| --- | --- | --- | --- |
+| 1 | Leader, Maria e João na sala; o leader carrega 0, depois 1, e sai | o leader recebe a lista numerada por MESSAGE; a Maria é avisada de que fica com a sala; quando o leader sai, a Maria passa a responsável | `tests/US15/us15_substituto_twinkle.pcapng` |
+| 2 | A Maria (responsável) sai sem indicar substituto | o Kamailio envia BYE ao João e ao SEMS; a sala fecha | `tests/US15/us15_bye_todos_twinkle.pcapng` |
+| 3 | A Maria pede para entrar e o leader sai antes de decidir | a Maria recebe `480`; a sala fecha | `tests/US15/us15_pendente_twinkle.pcapng` |
