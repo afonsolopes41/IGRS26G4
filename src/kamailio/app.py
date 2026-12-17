@@ -5,9 +5,9 @@
 import os
 import re
 import threading
+import time
 import KSR as KSR
 from aux_classes import RedisDB   # do Lab 5: persistência em Redis (US14)
-from gnmi_server import gnmi_server
 
 # --- Constantes (confirmar com o professor) ---
 DOMAIN = os.getenv("SIP_DOMAIN") or "acme.operador"
@@ -17,13 +17,7 @@ CONF_HOST = "sems:5050"                      # servidor de conferências SEMS (L
 
 def mod_init():
     KSR.info("===== ConferenceControl 2.0: mod_init\n")
-    service = kamailio()
-    threading.Thread(
-        target=gnmi_server,
-        name="gnmi-server",
-        daemon=True,
-    ).start()
-    return service
+    return kamailio()
 
 
 class kamailio:
@@ -34,6 +28,16 @@ class kamailio:
     def child_init(self, rank):
         return 0
 
+    # --- US13: servidor gNMI numa thread, num processo do Kamailio dedicado ---
+    # O rtimer do kamailio.cfg chama esta função para arrancar o gnmi separadamente
+    def ksr_gnmi_timer(self, msg, evname=None):
+        from gnmi_server import gnmi_server
+        
+        threading.Thread(target=gnmi_server, name="gnmi-server", daemon=True).start()
+        KSR.info("US13: thread do servidor gNMI lançada (porta 57400)\n")
+        while True:
+            time.sleep(3600)
+            
     # --- Rota principal: despacha por método SIP ---
     def ksr_request_route(self, msg):
         if KSR.maxfwd.process_maxfwd(10) < 0:
