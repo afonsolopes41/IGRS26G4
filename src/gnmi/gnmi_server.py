@@ -104,5 +104,3 @@ def gnmi_server():
     print("gNMI KPI server listening on 0.0.0.0:57400")
     server.wait_for_termination()
 
-if __name__ == "__main__":
-    gnmi_server()

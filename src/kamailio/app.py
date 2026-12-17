@@ -4,8 +4,10 @@
 
 import os
 import re
+import threading
 import KSR as KSR
 from aux_classes import RedisDB   # do Lab 5: persistência em Redis (US14)
+from gnmi_server import gnmi_server
 
 # --- Constantes (confirmar com o professor) ---
 DOMAIN = os.getenv("SIP_DOMAIN") or "acme.operador"
@@ -15,7 +17,13 @@ CONF_HOST = "sems:5050"                      # servidor de conferências SEMS (L
 
 def mod_init():
     KSR.info("===== ConferenceControl 2.0: mod_init\n")
-    return kamailio()
+    service = kamailio()
+    threading.Thread(
+        target=gnmi_server,
+        name="gnmi-server",
+        daemon=True,
+    ).start()
+    return service
 
 
 class kamailio:

@@ -12,29 +12,16 @@ services:
     environment:
       - SIP_DOMAIN=acme.operador
       - WITH_DB=no
+      - KAMAILIO_RPC_SOCKET=tcp:127.0.0.1:2046
     volumes:
       - ./src/kamailio/kamailio.cfg:/etc/kamailio/kamailio.cfg:ro
       - ./src/kamailio/app.py:/etc/kamailio/app.py:ro
       - ./src/kamailio/aux_classes.py:/etc/kamailio/aux_classes.py:ro
+      - ./src/gnmi/gnmi_server.py:/etc/kamailio/gnmi_server.py:ro
     networks:
       sipnet:
         aliases:
           - acme.operador
-    restart: unless-stopped
-
-  gnmi:
-    build:
-      context: .
-      dockerfile: docker/gnmi.dockerfile
-    image: gnmi:igrs_2026
-    container_name: gnmi
-    network_mode: "service:kamailio"
-    depends_on:
-      - kamailio
-    environment:
-      - GNMI_LISTEN_ADDR=0.0.0.0:57400
-      - KAMAILIO_RPC_SOCKET=tcp:127.0.0.1:2046
-    entrypoint: ["python3", "/app/gnmi_server.py"]
     restart: unless-stopped
 
   redis:
