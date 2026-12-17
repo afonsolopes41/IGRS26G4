@@ -35,7 +35,7 @@
 - responde `200 OK` ao INFO, que não segue para o SEMS;
 - retoma o pedido mais antigo da fila.
 
-**Alternativa por texto.** O leader também pode responder com uma MESSAGE para `team@acme.operador` com `#` ou `*`, ou com `# sip:maria@acme.operador` para escolher o pedido. Serve de recurso se o terminal não enviar INFO.
+**Só DTMF (alteração após a Sprint Review 2).** A primeira versão aceitava também a resposta por MESSAGE de texto (`#` ou `*` para `team@`). O PO indicou que a decisão deve ser feita só com o teclado, por isso essa alternativa foi removida (código, documentação e captura). O servidor continua a usar MESSAGE apenas para **informar** o leader do pedido.
 
 **Estado partilhado em htable.** O Kamailio corre com 4 processos (`children=4`), e o INVITE, a MESSAGE e o INFO podem ser tratados por processos diferentes. Variáveis Python não são partilhadas entre processos; a htable é.
 
@@ -64,14 +64,13 @@
 | Leader carrega # | INVITE segue para o SEMS → `200 OK` |
 | Leader carrega \* | `603 Decline` (serviço recusado) |
 | Leader não está registado | `480 Temporarily Unavailable` |
-| MESSAGE do leader sem pedidos pendentes | `404 No Pending Request` |
-| MESSAGE do leader com outro texto | `488 Not Acceptable Here` |
+| Leader carrega # ou \* sem pedidos pendentes | `200 OK` ao INFO, sem efeito |
 
 ## 5. Código
 
 `src/kamailio/app.py`:
-- `route_team_invite` → `request_owner_approval` (US9)
-- `route_owner_dtmf`, `route_owner_message`, `decide`, `resume_team_invite` (US10)
+- `route_invite` → `request_owner_approval` (US9)
+- `route_owner_dtmf`, `decide`, `resume_team_invite` (US10)
 - helpers `send_message`, `dtmf_key`, `list_*`
 
 Terminais: `config/terminais/*.cfg` → `dtmf_transport=info`.
@@ -82,7 +81,5 @@ Terminais: `config/terminais/*.cfg` → `dtmf_transport=info`.
 | --- | --- | --- | --- |
 | 1 | Maria pede, leader carrega # | MESSAGE ao leader, INFO `Signal=#`, Maria `200 OK` e entra no SEMS | `tests/US9-US10/us9_us10_aceitar.pcapng` |
 | 2 | João pede, leader carrega \* | INFO `Signal=*`, João `603 Decline` | `tests/US9-US10/us9_us10_rejeitar.pcapng` |
-| 3 | Leader responde por MESSAGE "#" | `200 OK` à MESSAGE, pedido aceite | `tests/US9-US10/us10_message.pcapng` |
-| 4 | Leader não registado | `480` | `tests/US9-US10/us9_leader_offline.pcapng` |
-
-**Testes automáticos:** cada cenário foi corrido com o Kamailio real e terminais SIP simulados (`tests/sprint2_automaticos/`). As capturas desses testes estão em `tests/US9-US10/automatico/`. Incluem também "sem pedidos → 404" e "texto inválido → 488". As capturas da tabela acima são feitas com o Twinkle e o EdgeShark no ambiente Docker. A regressão do Sprint 1 (US1–US6) também passa.
+| 3 | Leader não registado | `480` | `tests/US9-US10/us9_leader_offline.pcapng` |
+| 4 | Maria pede e o leader não responde | `408 Request Timeout` ao fim de 30 s (timer da transação suspensa expira) | `tests/US9-US10/us9_timeout_408.pcapng` |

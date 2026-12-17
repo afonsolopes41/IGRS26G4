@@ -7,13 +7,17 @@ services:
     image: kamailio:igrs_2026
     container_name: kamailio
     hostname: acme.operador
+    ports:
+      - "127.0.0.1:57400:57400"
     environment:
       - SIP_DOMAIN=acme.operador
       - WITH_DB=no
+      - KAMAILIO_RPC_SOCKET=tcp:127.0.0.1:2046
     volumes:
       - ./src/kamailio/kamailio.cfg:/etc/kamailio/kamailio.cfg:ro
       - ./src/kamailio/app.py:/etc/kamailio/app.py:ro
       - ./src/kamailio/aux_classes.py:/etc/kamailio/aux_classes.py:ro
+      - ./src/gnmi/gnmi_server.py:/etc/kamailio/gnmi_server.py:ro
     networks:
       sipnet:
         aliases:

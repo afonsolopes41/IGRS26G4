@@ -11,8 +11,9 @@ digraph US9_US10 {
   ini -> Recebido;
   Recebido -> fim [label="responsável não registado\n/ 480"];
   Recebido -> Suspenso [label="t_newtran, 100 Trying\n/ MESSAGE ao responsável"];
-  Suspenso -> Aceite [label="tecla # (INFO)\nou MESSAGE \"#\""];
-  Suspenso -> Recusado [label="tecla * (INFO)\nou MESSAGE \"*\""];
+  Suspenso -> Aceite [label="tecla # (SIP INFO)"];
+  Suspenso -> Recusado [label="tecla * (SIP INFO)"];
+  Suspenso -> fim [label="30 s sem decisão\n/ 408 (timer do tm)"];
   Suspenso -> Fechou [label="responsável sai\nsem substituto (US15)"];
   Aceite -> NaSala [label="t_continue: INVITE ao SEMS\n/ 200 OK, ACK"];
   Recusado -> fim [label="t_continue\n/ 603 Decline"];

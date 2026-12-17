@@ -1,0 +1,17 @@
+digraph US15 {
+  rankdir=LR; bgcolor=white; nodesep=0.8; ranksep=1.4;
+  node [shape=box, style="rounded,filled", fillcolor="#e3effb", color="#2b4a6b", fontname="DejaVu Sans", fontsize=12];
+  edge [fontname="DejaVu Sans", fontsize=10, color="#37474f"];
+  ini [shape=circle, label="", width=0.25, fillcolor=black];
+  Fechada [label="Fechada"];
+  Aberta [label="Aberta\n(owner aprova pedidos)", fillcolor="#e6f4e6", color="#2d5a2d"];
+  Sub [label="Aberta com substituto\n(delegate indicado)", fillcolor="#fdf5dc", color="#6b5a1e"];
+  ini -> Fechada;
+  Fechada -> Fechada [label="INVITE de colaborador\n/ 480 (US8)"];
+  Fechada -> Aberta [label="INVITE do leader / SEMS 200 OK\nowner = leader (US7)"];
+  Aberta -> Aberta [label="INVITE de colaborador / pedido ao owner (US9)\nDTMF # ou * (US10)\nDTMF 0 / lista por MESSAGE"];
+  Aberta -> Sub [label="owner: DTMF 1-9\n/ delegate = n-ésimo da lista,\naviso ao owner e ao delegate"];
+  Sub -> Aberta [label="owner sai (BYE)\n/ owner = delegate,\nMESSAGE ao novo owner"];
+  Sub -> Aberta [label="o substituto sai (BYE)\n/ delegate apagado", style=dashed];
+  Aberta -> Fechada [label="owner sai sem substituto\n/ BYE a todos (dlg.terminate_dlg),\npedidos pendentes 480"];
+}
