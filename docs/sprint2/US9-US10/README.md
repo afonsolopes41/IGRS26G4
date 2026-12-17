@@ -82,5 +82,3 @@ Terminais: `config/terminais/*.cfg` → `dtmf_transport=info`.
 | 1 | Maria pede, leader carrega # | MESSAGE ao leader, INFO `Signal=#`, Maria `200 OK` e entra no SEMS | `tests/US9-US10/us9_us10_aceitar.pcapng` |
 | 2 | João pede, leader carrega \* | INFO `Signal=*`, João `603 Decline` | `tests/US9-US10/us9_us10_rejeitar.pcapng` |
 | 3 | Leader não registado | `480` | `tests/US9-US10/us9_leader_offline.pcapng` |
-
-**Testes automáticos:** cada cenário foi corrido com o Kamailio real e terminais SIP simulados (`tests/automaticos/`). As capturas desses testes estão em `tests/US9-US10/`. As capturas da tabela acima são feitas com o Twinkle e o EdgeShark no ambiente Docker. A regressão do Sprint 1 (US1–US6) também passa.
