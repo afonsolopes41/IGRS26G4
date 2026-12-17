@@ -82,3 +82,4 @@ Terminais: `config/terminais/*.cfg` → `dtmf_transport=info`.
 | 1 | Maria pede, leader carrega # | MESSAGE ao leader, INFO `Signal=#`, Maria `200 OK` e entra no SEMS | `tests/US9-US10/us9_us10_aceitar.pcapng` |
 | 2 | João pede, leader carrega \* | INFO `Signal=*`, João `603 Decline` | `tests/US9-US10/us9_us10_rejeitar.pcapng` |
 | 3 | Leader não registado | `480` | `tests/US9-US10/us9_leader_offline.pcapng` |
+| 4 | Maria pede e o leader não responde | `408 Request Timeout` ao fim de 30 s (timer da transação suspensa expira) | `tests/US9-US10/us9_timeout_408.pcapng` |
