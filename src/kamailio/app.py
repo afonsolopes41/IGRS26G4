@@ -62,14 +62,13 @@ class kamailio:
 
     # --- Pedidos dentro de um diálogo ---
     def route_in_dialog(self, msg):
-        # US10: tecla # ou * do responsável da sala, enviada como DTMF por SIP INFO
+        # US10/US15: tecla do responsável da sala, enviada como DTMF por SIP INFO
         if msg.Method == "INFO" and pv("$tU") == "team" and pv("$fu") == room_owner():
             return self.route_owner_dtmf(msg)
-        # US7: Se for BYE enviado pelo leader, fecha a sala de equipa
-        if msg.Method == "BYE" and pv("$fu") == LEADER_AOR and pv("$tU") == "team":
-            KSR.pv.sets("$sht(room=>team_open)", "0")
-            KSR.pv.sets("$sht(room=>team_owner)", "")
-            KSR.info("US7: sala de equipa FECHADA, room apagada\n")
+        # US7 + US15: alguém sai da sala de equipa. Se for o responsável, a sala passa
+        # para o substituto que ele indicou ou fecha, com BYE a todos (substitui o fecho da US7)
+        if msg.Method == "BYE" and pv("$tU") == "team":
+            self.on_team_leave(pv("$fu"))
 
         # US11: Identificar o fim das chamadas
         if msg.Method == "BYE":
@@ -193,7 +192,7 @@ class kamailio:
         KSR.tm.t_relay()
         return 1
 
-    # --- MESSAGE: US4 (PIN) e US10 (# / * do leader) ---
+    # --- MESSAGE: US4 (PIN) ---
     def route_message(self, msg):
         # US6 (serviço seguro): quem envia a mensagem tem de estar registado
         if not caller_registered():
@@ -218,10 +217,6 @@ class kamailio:
                 KSR.pv.sets("$sht(valid=>$fu)", "1")
                 reply(200, "OK")
                 return 1
-        # US10: resposta do responsável da sala (# aceita, * rejeita)
-        if pv("$rU") == "team" and is_acme(pv("$rd")) and pv("$fu") == room_owner():
-            return self.route_owner_message(msg)
-
         if KSR.registrar.lookup("location") < 0:
             reply(404, "Not Found")
             return 1
@@ -229,10 +224,13 @@ class kamailio:
         return 1
 
     # ==================================================================
-    # Sala de equipa: US9/US10 (Afonso Lopes)
+    # Sala de equipa: US9/US10/US15 (Afonso Lopes)
     # Estado partilhado (htable "room", chaves da US7):
     #   room=>team_open   "1" sala aberta, "0" fechada
     #   room=>team_owner  AoR de quem aprova pedidos (leader, ou o substituto da US15)
+    #   room=>members     AoRs na sala, por ordem de entrada (US15)
+    #   room=>dlg::<AoR>  "callid|ftag|ttag" do diálogo de cada participante (US15)
+    #   room=>delegate    AoR indicado pelo responsável para ficar com a sala (US15)
     # Pedidos pendentes (htable "pending"): pending=><AoR> = "index:label",
     #   pending=>queue = AoRs por ordem de chegada (US9/US10)
     # ==================================================================
@@ -263,33 +261,21 @@ class kamailio:
 
     # ---------------- US10: decisão do responsável ----------------
     def route_owner_dtmf(self, msg):
-        """US10: o responsável carrega # ou * durante a conferência. O Twinkle envia
-        a tecla num SIP INFO (application/dtmf-relay: "Signal=#"), que passa pelo
-        Kamailio graças ao Record-Route. O INFO é respondido aqui (não vai ao SEMS)."""
+        """US10/US15: o responsável carrega uma tecla durante a conferência. O Twinkle
+        envia-a num SIP INFO (application/dtmf-relay: "Signal=#"), que passa pelo
+        Kamailio graças ao Record-Route. O INFO é respondido aqui (não vai ao SEMS).
+          #  aceita o primeiro pedido pendente (US10)
+          *  rejeita o primeiro pedido pendente (US10)
+          0  recebe por MESSAGE a lista numerada de quem está na sala (US15)
+          1-9 indica esse participante como substituto quando sair (US15)"""
         key = dtmf_key(pv("$rb"))
         reply(200, "OK")
         if key in ("#", "*"):
             self.decide(key, list_first("pending", "queue"))
-        return 1
-
-    def route_owner_message(self, msg):
-        """US10: MESSAGE do responsável para team@: "#", "*", "# <AoR>" ou "* <AoR>"."""
-        # O Twinkle envia "está a escrever" (application/im-iscomposing+xml) antes do texto:
-        # não é uma resposta, aceita-se e ignora-se
-        if "im-iscomposing" in pv("$hdr(Content-Type)").lower():
-            reply(200, "OK")
-            return 1
-        parts = pv("$rb").strip().split()
-        cmd = parts[0].lower() if parts else ""
-        arg = to_aor(parts[1]) if len(parts) > 1 else ""
-
-        if cmd not in ("#", "*"):
-            reply(488, "Not Acceptable Here")          # só # ou *
-            return 1
-        if not self.decide(cmd, arg or list_first("pending", "queue")):
-            reply(404, "No Pending Request")
-            return 1
-        reply(200, "OK")
+        elif key == "0":
+            self.send_member_list()
+        elif key.isdigit():
+            self.choose_delegate(int(key))
         return 1
 
     def decide(self, decision, requester):
@@ -316,12 +302,68 @@ class kamailio:
             # US11: Monitorizar a entrada do participante
             KSR.tm.t_on_reply("ksr_onreply_route_team_member")   # KPI (US11)
             forward_to_team_room()                     # aceite -> SEMS
+        elif decision == "close":
+            KSR.tm.t_reply(480, "Temporarily Unavailable")   # US15: a sala fechou entretanto
         else:
             KSR.htable.sht_inc("kpi", "team_requests_rejected")   # KPI (US11)
             KSR.tm.t_reply(603, "Decline")             # rejeitado -> serviço recusado
         return 1
 
+    # ---------------- US15: substituto e saída da sala ----------------
+    def send_member_list(self):
+        """US15 (tecla 0): o servidor envia ao responsável a lista numerada da sala."""
+        owner = room_owner()
+        others = members_except(owner)
+        if others:
+            text = "Na sala: " + ", ".join("%d %s" % (i + 1, a) for i, a in enumerate(others))
+            text += ". Carregue o numero de quem fica com a sala quando sair."
+        else:
+            text = "Nao ha mais ninguem na sala."
+        send_message(owner, "sip:team@" + DOMAIN, text)
+
+    def choose_delegate(self, n):
+        """US15 (tecla 1-9): o responsável indica quem fica com a sala quando sair."""
+        owner = room_owner()
+        others = members_except(owner)
+        if not 1 <= n <= len(others):
+            send_message(owner, "sip:team@" + DOMAIN, "Numero %d invalido (tecla 0 para ver a lista)." % n)
+            return
+        delegate = others[n - 1]
+        KSR.htable.sht_sets("room", "delegate", delegate)
+        KSR.info("US15: %s indicou %s para ficar com a sala\n" % (owner, delegate))
+        send_message(owner, "sip:team@" + DOMAIN, "%s fica com a sala quando sair." % delegate)
+        send_message(delegate, "sip:team@" + DOMAIN,
+                     "Vai ficar responsavel pela sala de equipa quando %s sair." % owner)
+
+    def on_team_leave(self, aor):
+        """US15: quem sai deixa a sala. Se for o responsável, a sala passa para quem
+        ele indicou; se não indicou ninguém, o servidor fecha a sala e envia BYE a todos."""
+        list_remove("room", "members", aor)
+        KSR.htable.sht_rm("room", "dlg::" + aor)
+        if aor == KSR.htable.sht_get("room", "delegate"):
+            KSR.htable.sht_rm("room", "delegate")         # o substituto saiu antes
+        if aor != room_owner():
+            return
+
+        delegate = KSR.htable.sht_get("room", "delegate")
+        if delegate and delegate in list_get("room", "members"):
+            KSR.htable.sht_sets("room", "team_owner", delegate)
+            KSR.htable.sht_rm("room", "delegate")
+            KSR.info("US15: %s saiu, %s fica responsavel pela sala\n" % (aor, delegate))
+            send_message(delegate, "sip:team@" + DOMAIN,
+                         "%s saiu. Agora e o responsavel da sala de equipa (# aceita, * rejeita)." % aor)
+            return
+
+        KSR.info("US15: %s saiu sem indicar substituto, a sala fecha\n" % aor)
+        close_team_room()
+
     def ksr_reply_route(self, msg):
+
+        # US15: guarda o diálogo de cada participante da sala de equipa (para o BYE a todos)
+        if KSR.pv.geti("$rs") == 200 and pv("$rm") == "INVITE" and pv("$tU") == "team":
+            aor = pv("$fu")
+            KSR.htable.sht_sets("room", "dlg::" + aor, "%s|%s|%s" % (pv("$ci"), pv("$ft"), pv("$tt")))
+            list_add("room", "members", aor)
 
         # US7: 200 OK do INVITE do leader para a team -> sala ABERTA
         # ($rs é um inteiro; só conta o INVITE do leader para team@, não as chamadas normais dele)
@@ -426,8 +468,42 @@ def room_owner():
 
 
 def forward_to_team_room():
-    """US10: envia o INVITE para a sala team do SEMS."""
+    """US10/US15: envia o INVITE para a sala team do SEMS. O módulo dialog passa a
+    acompanhar o diálogo, para o servidor o poder terminar quando a sala fecha (US15)."""
+    KSR.dialog.dlg_manage()
     return forward_to_conference("team")
+
+
+def members_except(aor):
+    """US15: participantes da sala por ordem de entrada, sem `aor`."""
+    return [a for a in list_get("room", "members") if a != aor]
+
+
+def close_team_room():
+    """US15: fecha a sala. O Kamailio envia BYE (dlg.terminate_dlg) a cada participante
+    e ao SEMS, e recusa com 480 os pedidos que ainda estavam à espera."""
+    for aor in list_get("room", "members"):
+        data = KSR.htable.sht_get("room", "dlg::" + aor)
+        KSR.htable.sht_rm("room", "dlg::" + aor)
+        if not data:
+            continue
+        callid, ftag, ttag = data.split("|")
+        cmd = '{"jsonrpc":"2.0","method":"dlg.terminate_dlg","params":["%s","%s","%s"],"id":1}' % (callid, ftag, ttag)
+        KSR.jsonrpcs.exec(cmd)
+        KSR.info("US15: BYE enviado a %s\n" % aor)
+    KSR.htable.sht_sets("room", "team_open", "0")
+    KSR.htable.sht_sets("room", "team_owner", "")
+    KSR.htable.sht_rm("room", "members")
+    KSR.htable.sht_rm("room", "delegate")
+    KSR.info("US7/US15: sala de equipa FECHADA\n")
+    for aor in list_get("pending", "queue"):
+        data = KSR.htable.sht_get("pending", aor)
+        KSR.htable.sht_rm("pending", aor)
+        if data:
+            index, label = (int(x) for x in data.split(":"))
+            KSR.htable.sht_sets("pending", "decision::%d:%d" % (index, label), "close")
+            KSR.tmx.t_continue(index, label, "resume_team_invite")
+    KSR.htable.sht_rm("pending", "queue")
 
 
 def dtmf_key(body):
@@ -437,16 +513,6 @@ def dtmf_key(body):
     m = re.search(r"Signal\s*=\s*(\S+)", body, re.IGNORECASE)
     key = m.group(1) if m else body.split()[0] if body else ""
     return {"11": "#", "10": "*"}.get(key, key)
-
-
-def to_aor(text):
-    """US15: "joao" ou "sip:joao@acme.operador" -> "sip:joao@acme.operador"."""
-    text = text.strip()
-    if not text.startswith("sip:"):
-        text = "sip:" + text
-    if "@" not in text:
-        text += "@" + DOMAIN
-    return text
 
 
 # Listas guardadas numa htable como texto separado por vírgulas (partilhadas entre processos)
