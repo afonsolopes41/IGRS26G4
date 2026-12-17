@@ -1,0 +1,34 @@
+sequenceDiagram
+    autonumber
+    participant L as Leader
+    participant K as Kamailio (acme.operador)
+    participant M as Maria
+    participant J as João
+    participant S as SEMS (sala team)
+    Note over L,S: Leader, Maria e João estão na sala de equipa (diálogos acompanhados pelo módulo dialog)
+    L->>K: INFO (dtmf-relay) Signal=0
+    K-->>L: 200 OK
+    K->>L: MESSAGE "Na sala: 1 maria, 2 joao. Carregue o numero..."
+    L-->>K: 200 OK
+    L->>K: INFO (dtmf-relay) Signal=1
+    K-->>L: 200 OK
+    Note over K: room=>delegate = maria
+    K->>L: MESSAGE "maria fica com a sala quando sair."
+    K->>M: MESSAGE "Vai ficar responsavel pela sala quando o leader sair."
+    L->>K: BYE (diálogo Leader - SEMS)
+    K->>S: BYE
+    S-->>K: 200 OK
+    K-->>L: 200 OK
+    Note over K: US15: team_owner = maria
+    K->>M: MESSAGE "O leader saiu. Agora e o responsavel (#35; aceita, * rejeita)."
+    Note over M: os pedidos de acesso (US9/US10) passam a ir para a Maria
+    M->>K: BYE (a Maria sai sem indicar ninguém)
+    K->>S: BYE
+    S-->>K: 200 OK
+    K-->>M: 200 OK
+    Note over K: US15: a sala fecha - dlg.terminate_dlg para cada participante
+    K->>J: BYE
+    J-->>K: 200 OK
+    K->>S: BYE (perna do João)
+    S-->>K: 200 OK
+    Note over K: pedidos suspensos recebem 480 e novos INVITE para team@ recebem 480 (US8)

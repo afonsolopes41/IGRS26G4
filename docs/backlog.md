@@ -29,9 +29,9 @@ Story points em escala de Fibonacci (1, 2, 3, 5, 8). Derivado dos requisitos do 
 | US12 | E4 | Operador | ter a especificação YANG dos KPIs | documentar as métricas de forma standard | 3 | 2 | Rafael Silva |
 | US13 | E4 | Operador | consultar os KPIs por gNMI | aceder às métricas por uma interface standard | 8 | 3 | Rafael Silva |
 | US14 | E4 | Operador | guardar os KPIs de forma persistente e não persistente | não perder métricas e consultá-las rapidamente | 3 | 3 | Gonçalo Batista |
-| US15 | E3 | Team leader | indicar quem fica responsável pela sala antes de sair; se não indicar ninguém, o servidor termina a conferência (BYE a todos) | a sala não ficar sem responsável | 5 | 3 | Afonso Lopes |
+| US15 | E3 | Team leader | indicar com o teclado (DTMF) quem fica responsável pela sala antes de sair; se não indicar ninguém, o servidor termina a conferência (BYE a todos) | a sala não ficar sem responsável | 3 | 3 | Afonso Lopes |
 
-**Total:** 52 story points.
+**Total:** 50 story points.
 
 ## Alterações ao backlog
 
@@ -40,13 +40,16 @@ Story points em escala de Fibonacci (1, 2, 3, 5, 8). Derivado dos requisitos do 
 | 03/12 (Sprint Review 1) | US11 passa do Sprint 3 para o Sprint 2 | só depende da sala comum, que já funciona; equilibra a carga da equipa |
 | 03/12 (Sprint Review 1) | Nova US15 (5 SP), Sprint 2 | funcionalidade opcional proposta pelo PO na Sprint Review 1 |
 | 03/12 (Sprint Review 1) | US10 passa a usar DTMF por SIP INFO | indicação do PO: a tecla é DTMF; o RTP (RFC 4733) não passa pelo Kamailio, o SIP INFO passa |
+| 10/12 (Sprint Review 2) | US15 passa para o Sprint 3 | não ficou pronta para a demonstração do Sprint 2 |
+| 10/12 (Sprint Review 2) | US10: removida a resposta por MESSAGE; só DTMF | indicação do PO |
+| 10/12 (Sprint Review 2) | US13: servidor gNMI numa thread, lançada no arranque do Kamailio (`mod_init`) | indicação do PO |
 
 ## Sprints
 
 | Sprint | Datas | User stories | SP |
 | --- | --- | --- | --- |
 | 1 | até 03/12 | US1–US6 | 12 |
-| 2 | 03/12 – 10/12 | US7, US8, US9, US10, US11, US12, US15 | 29 |
-| 3 | 10/12 – 17/12 | US13, US14 + README final | 11 |
+| 2 | 03/12 – 10/12 | US7, US8, US9, US10, US11, US12 | 24 |
+| 3 | 10/12 – 17/12 | US13, US14, US15 + README final | 14 |
 
 Definition of Done: desenho (diagramas de sequência e de estados) feito **antes** do código, código no `main` por PR, capturas Wireshark/EdgeShark de cada cenário, README da US.
