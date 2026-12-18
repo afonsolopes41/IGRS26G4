@@ -447,6 +447,8 @@ class kamailio:
             KSR.htable.sht_seti("kpi", "total_conferences", 0)
             KSR.htable.sht_seti("kpi", "failed_conferences", 0)
             KSR.htable.sht_seti("room", "common_active", 0)
+            KSR.htable.sht_sets("room", "team_open", "0")
+            KSR.htable.sht_sets("room", "team_owner", "")
         return 1
 
 
